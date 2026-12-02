@@ -1,0 +1,95 @@
+# Builds the real Windows installer.
+#
+# This exists because the development sandbox runs Linux, and
+# `electron-builder --win nsis` refuses to run there - it needs Wine. Every
+# release so far has been a `--win dir` unpacked folder zipped by hand.
+# GitHub's windows-latest runner has no such problem, so the NSIS installer
+# and the portable exe are built here instead.
+#
+# Push a tag like v0.27.0 and the artifacts are attached to a draft release.
+# Manual runs just upload the artifacts so you can test before tagging.
+
+name: Build Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # npm ci needs the lockfile to match package.json exactly; fall back to
+      # install rather than failing the whole run on a stale lockfile.
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      # The checks that do not need a display. The jsdom suites need their own
+      # dependencies, which are deliberately not in package.json - they are
+      # dev-only and installed on demand.
+      - name: Static checks
+        run: |
+          node --check app/renderer.js
+          node --check main.js
+          node --check preload.js
+          npm run check
+
+      - name: Install test dependencies
+        run: npm install --no-save jsdom canvas mp4box
+
+      - name: Run test suites
+        run: |
+          node tools/ui-smoke.js
+          node tools/toolbar-test.js
+          node tools/selection-test.js
+          node tools/specialpen-test.js
+          node tools/resize-test.js
+          node tools/transform-test.js
+          node tools/dock-test.js
+          node tools/font-test.js
+          node tools/donate-test.js
+          node tools/cursor-shape-test.js
+          node tools/cursor-tool-test.js
+          node tools/bg-scope-test.js
+          node tools/storage-test.js
+          node tools/undo-test.js
+          node tools/mp4-test.js
+
+      # NSIS installer + portable exe. This is the step that cannot run on
+      # Linux. The EXE icon is applied by the resedit afterPack hook.
+      - name: Build installer
+        run: npx electron-builder --win nsis portable --publish never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: EX-Artbooth-Windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+
+      # Tag pushes also create a draft release, so the download link for
+      # marketing is a stable GitHub Releases URL.
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            release/*.exe

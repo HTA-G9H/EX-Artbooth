@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules/
+release/
+dist/
+out/
+build/
+
+# electron-builder leftovers
+*.blockmap
+latest.yml
+
+# Generated previews and archives - these are produced by the tools in
+# tools/ and should not be committed; regenerate them instead.
+*.zip
+ex-artbooth-*-preview.html
+ex-artbooth-font-specimen.html
+ui-preview.html
+
+# Font download scratch
+fontwork/fonts.json
+fontwork/faces.css
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Python tooling used by the QR scripts
+__pycache__/
+*.pyc
