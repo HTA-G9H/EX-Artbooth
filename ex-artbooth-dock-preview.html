@@ -1,0 +1,2601 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>EX Artbooth - bottom dock preview</title>
+<style>:root {
+  color-scheme: dark;
+
+  /* Brand: green, black, white. Everything else is one of these at an opacity. */
+  --green: #26c281;
+  --green-hover: #2fd690;
+  --green-press: #1ea76d;
+  --black: #000000;
+  --white: #ffffff;
+
+  /* Neutral surfaces: black lifted with white, so no fourth hue enters. */
+  --bg: #0a0a0b;
+  --surface: #121314;
+  --surface-2: #17181a;
+  --surface-3: #1e1f22;
+  --line: rgba(255, 255, 255, .10);
+  --line-strong: rgba(255, 255, 255, .20);
+
+  --text: #ffffff;
+  --soft: rgba(255, 255, 255, .72);
+  --muted: rgba(255, 255, 255, .48);
+
+  /* Legacy aliases kept so older rules stay on palette. */
+  --accent: var(--green);
+  --accent-2: var(--green);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --shadow: rgba(0, 0, 0, .55);
+
+  /* 4 px spacing scale */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  /* Corners stay square; no pills anywhere. */
+  --r-sm: 2px;
+  --r: 4px;
+  --r-lg: 6px;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+.hidden { display: none !important; }
+button, input, select, textarea { font: inherit; }
+button {
+  background: rgba(255,255,255,0.055);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease, opacity .16s ease;
+}
+button:hover { border-color: var(--border-strong); background: rgba(255,255,255,0.09); }
+button:active { transform: translateY(1px) scale(.99); }
+button.primary { border-color: var(--green); background: var(--green); color: var(--black); font-weight: 650; }
+button.ghost { background: rgba(255,255,255,0.035); }
+button.active, .tool.active { border-color: var(--green); color: var(--black); background: var(--green); font-weight: 650; }
+input, select, textarea {
+  width: 100%;
+  background: rgba(0,0,0,0.18);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: rgba(38, 194, 129, .65); }
+input[type="color"] { padding: 2px; min-height: 34px; }
+input[type="range"] { padding: 0; accent-color: var(--accent-2); }
+textarea { resize: vertical; min-height: 64px; }
+
+/* Home / recent projects */
+.home-view {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 84px 1fr 98px;
+  position: relative;
+  overflow: hidden;
+  background:
+    var(--bg);
+}
+.home-topbar {
+  display: grid;
+  grid-template-columns: 120px 1fr 120px;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 36px;
+  z-index: 4;
+}
+.home-title { justify-self: center; display: flex; align-items: center; gap: 14px; text-align: left; }
+.home-logo, .logo-mark {
+  width: 42px; height: 42px; border-radius: 6px; display: grid; place-items: center;
+  background: var(--green);
+  color: white; font-weight: 900; letter-spacing: -.05em;
+}
+.home-title h1 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+.home-title p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.home-back { justify-self: start; }
+.choose-btn { justify-self: end; min-width: 98px; }
+.home-content { min-height: 0; display: grid; place-items: center; padding: 18px 52px; position: relative; }
+.project-grid {
+  width: min(1120px, 100%);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 22px;
+  align-items: center;
+  transition: all .24s ease;
+}
+.project-grid.focused {
+  width: min(620px, 92vw);
+  grid-template-columns: 1fr;
+  place-items: center;
+}
+.project-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255,255,255,.055);
+  box-shadow: 0 24px 80px rgba(0,0,0,.22);
+  overflow: hidden;
+  cursor: pointer;
+  transform: translateY(0) scale(1);
+  transition: transform .24s ease, opacity .22s ease, border-color .2s ease, background .2s ease;
+  backdrop-filter: blur(18px);
+}
+.project-card:hover { transform: translateY(-4px); border-color: var(--border-strong); background: rgba(255,255,255,.075); }
+.project-card.selected { border-color: rgba(38, 194, 129, .78); box-shadow: 0 30px 95px rgba(38, 194, 129, .18), 0 24px 80px rgba(0,0,0,.28); }
+.project-grid.focused .project-card:not(.selected) { display: none; }
+.project-grid.focused .project-card.selected { width: min(580px, 86vw); transform: scale(1.04); cursor: default; }
+.project-thumb { width: 100%; aspect-ratio: 16 / 10; background: var(--black); display: grid; place-items: center; overflow: hidden; }
+.project-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.project-fallback { color: rgba(255,255,255,.34); font-size: 44px; font-weight: 900; }
+.project-info { padding: 16px 16px 15px; }
+.project-info h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.project-info p { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.project-meta { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; margin-top: 14px; }
+.empty-state { text-align: center; color: var(--muted); }
+.empty-state h2 { color: var(--text); margin: 8px 0; }
+.empty-icon { width: 72px; height: 72px; margin: 0 auto 16px; border: 1px dashed var(--border-strong); border-radius: 6px; display: grid; place-items: center; font-size: 32px; color: var(--accent-2); }
+.home-dock { display: grid; place-items: center; z-index: 5; padding-bottom: 24px; }
+.dock-cluster {
+  display: flex; gap: 12px; align-items: center; padding: 10px;
+  background: rgba(18,21,29,.68); border: 1px solid var(--border); border-radius: 2px;
+  box-shadow: 0 22px 70px rgba(0,0,0,.28); backdrop-filter: blur(18px);
+}
+.dock-button { min-width: 46px; height: 46px; border-radius: 2px; padding: 0 16px; font-size: 18px; display: grid; place-items: center; }
+.dock-button.wide { min-width: 128px; font-size: 14px; font-weight: 750; }
+.home-panel {
+  position: absolute;
+  right: 34px;
+  bottom: 96px;
+  width: min(340px, calc(100vw - 44px));
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(18,21,29,.92);
+  box-shadow: 0 28px 90px rgba(0,0,0,.36);
+  backdrop-filter: blur(24px);
+  z-index: 8;
+}
+.share-panel { display: flex; flex-direction: column; gap: 8px; }
+.home-panel h3 { margin: 0 0 12px; font-size: 15px; }
+.panel-stat { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--border); color: var(--muted); }
+.panel-stat strong { color: var(--text); }
+.panel-note { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 12px 0 0; }
+.deleted-list { color: var(--muted); font-size: 13px; padding: 10px 0; }
+.modal { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0,0,0,.58); backdrop-filter: blur(10px); }
+.modal-card { width: min(980px, 92vw); padding: 22px; border: 1px solid var(--border); border-radius: 6px; background: rgba(18,21,29,.96); box-shadow: 0 40px 120px rgba(0,0,0,.5); position: relative; }
+.modal-card h3 { margin: 0 0 14px; }
+.modal-close { position: absolute; top: 18px; right: 18px; border-radius: 2px; width: 36px; height: 36px; padding: 0; }
+#replayCanvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #090b10; border: 1px solid var(--border); display: block; }
+.timeline-bar { height: 8px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; margin-top: 16px; }
+#timelineProgress { display: block; width: 0%; height: 100%; background: var(--green); border-radius: inherit; }
+#replayCaption { color: var(--muted); font-size: 13px; }
+
+/* Editor */
+.app-shell { height: 100%; display: grid; grid-template-rows: 62px 1fr; background: var(--bg); }
+.topbar {
+  display: flex; align-items: center; gap: 14px; padding: 10px 14px;
+  background: rgba(17, 20, 27, 0.96); border-bottom: 1px solid var(--border);
+  box-shadow: 0 10px 34px var(--shadow); z-index: 10;
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+.brand span { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.toolbar-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.right-tools { margin-left: auto; }
+#zoomLabel { color: var(--muted); min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.workspace { position: relative; min-height: 0; display: grid; grid-template-columns: 176px 1fr 326px; }
+.leftbar, .rightbar { min-height: 0; background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; }
+.rightbar { border-right: 0; border-left: 1px solid var(--border); }
+.leftbar { display: flex; flex-direction: column; gap: 8px; }
+.tool { width: 100%; text-align: left; border-radius: 4px; }
+.divider { height: 1px; background: var(--border); margin: 6px 0; }
+.control-label { display: grid; grid-template-columns: 1fr; gap: 5px; color: var(--muted); font-size: 12px; margin: 8px 0; }
+.control-label span { color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.hint { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 9px 0 0; }
+.small { font-size: 11px; }
+.canvas-area { position: relative; min-width: 0; min-height: 0; background: #0a0a0b; overflow: hidden; }
+#viewport { width: 100%; height: 100%; display: block; cursor: crosshair; }
+#statusBar { position: absolute; left: 12px; bottom: 12px; max-width: min(680px, calc(100% - 24px)); padding: 8px 10px; border: 1px solid var(--border); background: rgba(9,12,18,.76); backdrop-filter: blur(12px); border-radius: 4px; color: var(--muted); font-size: 12px; pointer-events: none; }
+.panel { border: 1px solid var(--border); border-radius: 6px; background: rgba(255,255,255,.045); padding: 12px; margin-bottom: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.13); }
+.panel-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.panel h2 { margin: 0; font-size: 14px; letter-spacing: .01em; }
+.mini-actions, .layer-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini-actions button, .layer-actions button { font-size: 12px; padding: 5px 7px; }
+.layer-list { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+.layer-row { display: grid; grid-template-columns: 34px 1fr 72px; gap: 8px; align-items: center; padding: 8px; background: rgba(0,0,0,.18); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.layer-row.selected { border-color: var(--green); }
+.layer-row .eye { padding: 5px 0; text-align: center; }
+.layer-meta { min-width: 0; }
+.layer-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.layer-kind { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.layer-chip { padding: 4px 6px; border-radius: 2px; background: rgba(38, 194, 129, .16); color: var(--text); font-size: 11px; text-align: center; }
+.mask-box { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+.mask-box select { grid-column: span 2; }
+.crop-panel button { width: calc(50% - 4px); }
+
+/* App-native replacements for browser prompt/alert dialogs. Electron does not support window.prompt. */
+.input-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0,0,0,.56);
+  backdrop-filter: blur(12px);
+}
+.input-modal-card {
+  width: min(460px, 94vw);
+  padding: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: rgba(18,21,29,.98);
+  box-shadow: 0 30px 110px rgba(0,0,0,.52);
+}
+.input-modal-card h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  letter-spacing: -.02em;
+}
+.input-modal-card p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.input-modal-field input,
+.input-modal-field textarea {
+  width: 100%;
+  margin-bottom: 16px;
+  background: rgba(255,255,255,.06);
+}
+.input-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* New Project template picker */
+.new-project-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(0,0,0,.62);
+  backdrop-filter: blur(16px);
+}
+.new-project-card {
+  width: min(1120px, 96vw);
+  height: min(780px, 94vh);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: rgba(16,19,27,.98);
+  box-shadow: 0 36px 140px rgba(0,0,0,.56);
+  overflow: hidden;
+}
+.new-project-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px 26px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.new-project-header h2,
+.template-picker-title h3,
+.new-project-sidebar h3 { margin: 0; letter-spacing: -.025em; }
+.new-project-header p,
+.template-picker-title p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.new-project-body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr) 300px;
+}
+.template-tabs {
+  padding: 18px 14px;
+  border-right: 1px solid var(--border);
+  background: rgba(255,255,255,.025);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.template-tab {
+  text-align: left;
+  border-radius: 6px;
+  padding: 11px 12px;
+  font-weight: 700;
+}
+.template-tab.active {
+  background: rgba(38, 194, 129, .2);
+  border-color: rgba(38, 194, 129, .45);
+}
+.import-tab {
+  margin-top: auto;
+  color: var(--accent-2);
+}
+.template-picker {
+  min-height: 0;
+  padding: 20px;
+  overflow: auto;
+}
+.template-picker-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.template-list-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.template-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255,255,255,.04);
+  padding: 14px;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.template-card:hover {
+  background: rgba(255,255,255,.065);
+  border-color: var(--border-strong);
+}
+.template-card.selected {
+  border-color: rgba(38, 194, 129, .62);
+  background: rgba(38, 194, 129, .08);
+}
+.template-card-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.template-card h4 { margin: 0; font-size: 15px; }
+.template-card p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.template-size-area { display: flex; justify-content: flex-end; }
+.size-toggle, .size-fixed {
+  min-width: 148px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: rgba(0,0,0,.18);
+  color: var(--soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.size-toggle span { color: var(--accent-2); }
+.size-menu {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.size-choice {
+  text-align: left;
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  border-radius: 4px;
+  background: rgba(0,0,0,.14);
+}
+.size-choice.chosen {
+  border-color: rgba(38, 194, 129, .58);
+  background: rgba(38, 194, 129, .16);
+}
+.size-choice span { color: var(--text); font-weight: 800; }
+.size-choice strong { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.size-choice em { color: var(--accent-2); font-size: 11px; font-style: normal; }
+.custom-size-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.custom-size-grid label,
+.project-name-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.new-project-sidebar {
+  min-height: 0;
+  padding: 20px;
+  border-left: 1px solid var(--border);
+  background: rgba(255,255,255,.028);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.new-project-summary {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(0,0,0,.15);
+  padding: 15px;
+}
+.summary-preview-box {
+  width: 100%;
+  max-height: 170px;
+  aspect-ratio: var(--ratio) / 1;
+  margin: 0 auto 14px;
+  border-radius: 6px;
+  background:
+    repeating-conic-gradient(rgba(255,255,255,.08) 0% 25%, transparent 0% 50%) 50% / 22px 22px;
+  border: 1px solid var(--border-strong);
+}
+.new-project-summary dl { margin: 0; display: grid; gap: 10px; }
+.new-project-summary dl div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding-top: 9px; }
+.new-project-summary dt { color: var(--muted); font-size: 12px; }
+.new-project-summary dd { margin: 0; color: var(--text); font-size: 12px; text-align: right; font-weight: 700; }
+.new-project-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+@media (max-width: 900px) {
+  .new-project-card { height: 94vh; }
+  .new-project-body { grid-template-columns: 1fr; overflow: auto; }
+  .template-tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .import-tab { margin-top: 0; margin-left: auto; }
+  .new-project-sidebar { border-left: 0; border-top: 1px solid var(--border); }
+}
+
+/* 0.3.1: Project setup panel scroll fix.
+   The animation setup adds FPS controls, so small screens need a scroll slider
+   and sticky action buttons so Create is never blocked. */
+.new-project-sidebar {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(38, 194, 129, .65) rgba(255,255,255,.06);
+  padding-bottom: 0;
+}
+.new-project-sidebar::-webkit-scrollbar {
+  width: 10px;
+}
+.new-project-sidebar::-webkit-scrollbar-track {
+  background: rgba(255,255,255,.045);
+  border-radius: 2px;
+}
+.new-project-sidebar::-webkit-scrollbar-thumb {
+  background: var(--green);
+  border: 2px solid rgba(16,19,27,.98);
+  border-radius: 2px;
+}
+.new-project-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin: auto -20px 0;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  backdrop-filter: blur(14px);
+}
+.new-project-sidebar .project-name-field input[type="range"] {
+  margin-top: 4px;
+}
+#newProjectFpsText {
+  color: var(--accent-2);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .new-project-sidebar {
+    max-height: 48vh;
+  }
+  .new-project-actions {
+    margin-left: -20px;
+    margin-right: -20px;
+  }
+}
+
+/* 0.3.2: larger workspace, transparent editor chrome, and locked background visuals */
+.app-shell {
+  grid-template-rows: 54px 1fr;
+}
+.topbar {
+  padding: 7px 10px;
+  gap: 10px;
+  background: rgba(10, 12, 18, .68);
+  backdrop-filter: blur(18px);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.topbar button {
+  padding: 6px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.toolbar-group {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.brand {
+  min-width: 170px;
+}
+.logo-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+}
+.workspace {
+  grid-template-columns: 142px minmax(0, 1fr) 288px;
+}
+.leftbar,
+.rightbar {
+  padding: 8px;
+  background: rgba(12, 15, 22, .50);
+  backdrop-filter: blur(18px);
+}
+.leftbar {
+  gap: 6px;
+}
+.tool {
+  padding: 7px 9px;
+  font-size: 12px;
+}
+.control-label {
+  margin: 6px 0;
+  font-size: 11px;
+}
+.panel {
+  padding: 9px;
+  margin-bottom: 8px;
+  background: rgba(12, 15, 22, .36);
+  backdrop-filter: blur(14px);
+  border-color: rgba(255,255,255,.075);
+}
+.panel h2 {
+  font-size: 13px;
+}
+.panel-header {
+  margin-bottom: 7px;
+}
+.mini-actions button,
+.layer-actions button {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.layer-list {
+  gap: 5px;
+  margin-top: 7px;
+}
+.layer-row {
+  padding: 7px;
+  gap: 6px;
+  grid-template-columns: 30px 1fr 48px;
+  background: rgba(0,0,0,.14);
+}
+.layer-row.background-layer-row {
+  background: rgba(255,255,255,.035);
+  border-color: rgba(255,255,255,.11);
+}
+.layer-chip {
+  padding: 4px 5px;
+}
+.canvas-area {
+  background:
+    #07090e;
+}
+#statusBar {
+  background: rgba(9,12,18,.54);
+  backdrop-filter: blur(16px);
+}
+input,
+select,
+textarea {
+  background: rgba(0,0,0,.13);
+}
+@media (max-width: 1180px) {
+  .workspace {
+    grid-template-columns: 126px minmax(0, 1fr) 260px;
+  }
+  .brand {
+    min-width: 138px;
+  }
+  .brand span {
+    display: none;
+  }
+}
+
+/* 0.3.3: PNG export mode picker */
+.png-export-card {
+  width: min(560px, 94vw);
+}
+.export-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0 16px;
+}
+.export-choice {
+  min-height: 126px;
+  padding: 16px;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  text-align: left;
+  border-radius: 6px;
+  background: rgba(255,255,255,.045);
+}
+.export-choice:hover {
+  border-color: rgba(38, 194, 129, .55);
+  background: rgba(38, 194, 129, .09);
+}
+.export-choice strong {
+  font-size: 15px;
+}
+.export-choice span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+@media (max-width: 640px) {
+  .export-choice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 0.3.4: Gallery choose mode, folders, and bulk actions */
+.dock-status {
+  min-width: 96px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.danger-action {
+  border-color: rgba(255, 255, 255, .28);
+  color: var(--white);
+}
+.danger-action:hover {
+  background: rgba(255, 255, 255, .10);
+  border-color: rgba(255, 255, 255, .55);
+}
+.project-grid.selection-mode .project-card {
+  cursor: pointer;
+}
+.project-card.choose-mode {
+  position: relative;
+}
+.project-card.choose-mode:hover {
+  transform: translateY(-2px);
+}
+.project-card.bulk-selected {
+  border-color: rgba(38, 194, 129, .78);
+  background: rgba(38, 194, 129, .10);
+  box-shadow: 0 30px 90px rgba(38, 194, 129, .12), 0 24px 80px rgba(0,0,0,.24);
+}
+.selection-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  display: none;
+  place-items: center;
+  border-radius: 2px;
+  border: 1px solid rgba(255,255,255,.26);
+  background: rgba(11,13,18,.72);
+  color: var(--black);
+  font-weight: 950;
+  backdrop-filter: blur(10px);
+}
+.project-grid.selection-mode .selection-check {
+  display: grid;
+}
+.project-card.bulk-selected .selection-check {
+  background: var(--green);
+  border-color: rgba(38, 194, 129, .9);
+}
+.folder-card .project-thumb {
+  padding: 14px;
+}
+.folder-thumb {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 8px;
+  background:
+    rgba(255, 255, 255, .06);
+}
+.folder-preview-slot {
+  min-height: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: rgba(0,0,0,.18);
+  color: rgba(255,255,255,.34);
+  font-size: 12px;
+  font-weight: 900;
+  border: 1px solid rgba(255,255,255,.08);
+}
+.folder-preview-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.folder-preview-slot.empty {
+  border-style: dashed;
+  opacity: .55;
+}
+.folder-card .project-fallback {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  font-size: 28px;
+  color: rgba(255,255,255,.42);
+}
+
+/* 0.3.5: create-menu folders and default export/save folder settings */
+.create-menu-card,
+.folder-create-card,
+.save-destination-card {
+  width: min(600px, 94vw);
+}
+.destination-path {
+  margin: 12px 0 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(0,0,0,.18);
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-all;
+}
+.split-actions {
+  align-items: center;
+}
+.action-spacer {
+  flex: 1;
+}
+.change-folder-btn {
+  color: var(--accent-2);
+}
+.folder-create-card .project-name-field {
+  margin: 12px 0;
+}
+.folder-create-card select {
+  min-height: 40px;
+}
+
+/* 0.3.6: viewport navigation controls */
+#viewport.panning {
+  cursor: grabbing !important;
+}
+.tool[data-tool="move"].active ~ * {}
+#viewport.pan-tool {
+  cursor: grab;
+}
+
+/* 0.5.0: animation frame bar */
+.frame-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(1100px, calc(100% - 28px));
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(9, 12, 18, .72);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .38);
+  z-index: 6;
+}
+.frame-bar-left,
+.frame-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.frame-ctrl {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+}
+.frame-ctrl:hover {
+  background: rgba(255, 255, 255, .12);
+}
+.frame-fps,
+.frame-onion {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.frame-fps input {
+  width: 76px;
+  padding: 6px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, .3);
+  color: var(--text);
+  font-size: 12px;
+}
+.frame-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+.frame-strip::-webkit-scrollbar {
+  height: 6px;
+}
+.frame-strip::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .18);
+  border-radius: 2px;
+}
+.frame-cell {
+  position: relative;
+  flex: 0 0 auto;
+  width: 74px;
+  height: 56px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .04);
+  overflow: hidden;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.frame-cell img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.frame-cell.active {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.frame-index {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, .62);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.frame-remove {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, .6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.frame-cell:hover .frame-remove {
+  opacity: 1;
+}
+.frame-remove:hover {
+  background: rgba(255, 255, 255, .85);
+}
+.frame-add {
+  padding: 8px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--accent);
+  background: rgba(38, 194, 129, .14);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.frame-add:hover {
+  background: rgba(38, 194, 129, .26);
+}
+#statusBar {
+  bottom: 86px;
+}
+
+
+/* 0.6.0: background layer styles */
+.eye.background-preview {
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, .06);
+}
+.eye.background-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+.layer-chip.background-edit {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .06);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+}
+.layer-chip.background-edit:hover {
+  background: rgba(255, 255, 255, .14);
+}
+.background-style-btn {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--accent);
+  background: rgba(38, 194, 129, .14);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+.background-style-btn:hover {
+  background: rgba(38, 194, 129, .26);
+}
+.background-card {
+  width: min(640px, 94vw);
+}
+.background-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.background-mode {
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.background-mode:hover {
+  background: rgba(255, 255, 255, .09);
+}
+.background-mode.active {
+  border-color: var(--accent);
+  background: rgba(38, 194, 129, .16);
+}
+.background-mode span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.background-color-row {
+  margin-bottom: 14px;
+}
+.background-color-row input {
+  width: 100%;
+  height: 40px;
+  padding: 2px;
+}
+.texture-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+  padding-right: 4px;
+}
+.texture-swatch {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .04);
+  color: var(--muted);
+  cursor: pointer;
+  overflow: hidden;
+  display: grid;
+}
+.texture-swatch img {
+  width: 100%;
+  height: 54px;
+  object-fit: cover;
+  display: block;
+}
+.texture-swatch span {
+  padding: 5px 4px;
+  font-size: 10px;
+  text-align: center;
+}
+.texture-swatch.active {
+  border-color: var(--accent);
+  box-shadow: none;
+  color: var(--text);
+}
+
+/* 0.7.0: floating ibisPaint-style layer panel */
+.lang-toggle {
+  min-width: 42px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.layer-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 86px;
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: rgba(14, 18, 26, .86);
+  backdrop-filter: blur(14px);
+  color: var(--text);
+  cursor: pointer;
+  z-index: 7;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .44);
+}
+.layer-fab:hover,
+.layer-fab.active {
+  border-color: var(--accent);
+  background: rgba(38, 194, 129, .18);
+}
+.layer-fab-glyph {
+  font-size: 20px;
+  line-height: 1;
+}
+.layer-fab-count {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--black);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 19px;
+}
+.layer-panel {
+  position: absolute;
+  right: 16px;
+  bottom: 86px;
+  width: min(560px, calc(100% - 32px));
+  max-height: min(620px, calc(100% - 110px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: rgba(12, 15, 22, .94);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+  z-index: 8;
+  overflow: hidden;
+}
+.layer-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+}
+.layer-panel-head h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: -.01em;
+}
+.layer-panel-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.layer-panel-body {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 44px;
+  gap: 0;
+  min-height: 0;
+  flex: 1;
+}
+.layer-panel-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-right: 1px solid var(--border);
+}
+.layer-canvas-preview {
+  height: 86px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.layer-canvas-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.layer-left-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.lp-icon {
+  height: 32px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 14px;
+}
+.lp-icon:hover {
+  background: rgba(255, 255, 255, .13);
+}
+.layer-panel-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.selection-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 10px 6px;
+  padding: 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .04);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.selection-thumb {
+  width: 52px;
+  height: 38px;
+  border-radius: 4px;
+  border: 1px dashed rgba(255, 255, 255, .34);
+  background:
+    repeating-conic-gradient(rgba(38, 194, 129, .55) 0% 25%, rgba(255, 255, 255, .10) 0% 50%) 50% / 12px 12px;
+}
+.selection-text {
+  display: grid;
+  gap: 2px;
+}
+.selection-text strong {
+  font-size: 12px;
+}
+.selection-text em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.lp-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 30px 46px 24px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 6px;
+  padding: 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .035);
+  cursor: pointer;
+}
+.lp-row.selected {
+  border-color: var(--accent);
+  background: rgba(38, 194, 129, .14);
+}
+.lp-row.dragging {
+  opacity: .45;
+}
+.lp-row.drop-target {
+  border-color: var(--accent-2);
+}
+.lp-row.clipped {
+  margin-left: 24px;
+}
+.lp-thumb {
+  width: 58px;
+  height: 44px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.lp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lp-info {
+  min-width: 0;
+}
+.lp-title {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-sub {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-badges {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--accent-2);
+  font-size: 10px;
+}
+.lp-eye {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+.lp-eye.on {
+  color: var(--text);
+}
+.lp-percent {
+  font-size: 12px;
+  color: var(--soft);
+  text-align: right;
+}
+.lp-handle {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  font-size: 15px;
+}
+.background-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 10px 10px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+  font-size: 12px;
+}
+.bg-swatches {
+  display: flex;
+  gap: 6px;
+}
+.bg-swatch {
+  width: 30px;
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  background: #ffffff;
+}
+.bg-swatch[data-bg-swatch="grid"] {
+  background:
+    repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%) 50% / 10px 10px;
+}
+.bg-swatch[data-bg-swatch="grid-dark"] {
+  background:
+    repeating-conic-gradient(#242424 0% 25%, #101010 0% 50%) 50% / 10px 10px;
+}
+.bg-swatch-more {
+  background:
+    linear-gradient(135deg, transparent 46%, var(--muted) 46%, var(--muted) 54%, transparent 54%),
+    rgba(255, 255, 255, .06);
+}
+.bg-swatch.active {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.layer-panel-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 6px;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+.rail-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, .05);
+  color: var(--soft);
+  cursor: pointer;
+  font-size: 13px;
+}
+.rail-btn:hover {
+  background: rgba(255, 255, 255, .14);
+  color: var(--text);
+}
+.layer-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+  background: rgba(0, 0, 0, .3);
+}
+.foot-toggle {
+  width: 34px;
+  height: 32px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .05);
+  color: var(--soft);
+  cursor: pointer;
+}
+.foot-toggle.active {
+  border-color: var(--accent);
+  background: rgba(38, 194, 129, .2);
+  color: var(--text);
+}
+.foot-blend {
+  min-width: 132px;
+  height: 32px;
+  border-radius: 4px;
+}
+.lp-opacity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.lp-opacity input[type="range"] {
+  flex: 1;
+  min-width: 60px;
+}
+.lp-step {
+  width: 26px;
+  height: 26px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .06);
+  color: var(--text);
+  cursor: pointer;
+  line-height: 1;
+}
+@media (max-width: 1180px) {
+  .layer-panel {
+    width: calc(100% - 24px);
+  }
+}
+.lp-icon.danger-icon:hover {
+  background: rgba(255, 255, 255, .16);
+}
+
+/* 0.7.2: frame bar only for animation projects.
+   0.24.2: the dock measures itself, so there is nothing left to special-case
+   here - when the frame bar is hidden the dock simply gets shorter. */
+
+/* 0.8.0: app icon artwork used for the logo marks */
+img.home-logo,
+img.logo-mark {
+  object-fit: contain;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+/* 0.9.0: unified export dialog */
+.export-card {
+  width: min(460px, 94vw);
+  padding: 0;
+  overflow: hidden;
+}
+.export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px 12px;
+}
+.export-head h3 {
+  margin: 0;
+  font-size: 19px;
+}
+.export-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--soft);
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+}
+.export-scroll {
+  max-height: min(62vh, 520px);
+  overflow-y: auto;
+  padding: 0 14px;
+}
+.export-section-label {
+  padding: 8px 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.export-group {
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .05);
+  overflow: hidden;
+}
+.export-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+  font-size: 13px;
+}
+.export-row:last-of-type {
+  border-bottom: none;
+}
+.export-row.disabled-row {
+  opacity: .45;
+  pointer-events: none;
+}
+.export-row select {
+  min-width: 150px;
+  height: 34px;
+  border-radius: 4px;
+}
+.format-switch {
+  display: flex;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+}
+.format-switch button {
+  min-width: 62px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 0;
+  background: rgba(255, 255, 255, .06);
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.format-switch button.active {
+  background: #ffffff;
+  color: var(--black);
+}
+.switch {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .22);
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 2px;
+  background: #ffffff;
+  transition: transform .15s ease;
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on i {
+  transform: translateX(24px);
+}
+.export-note {
+  margin: 0;
+  padding: 10px 14px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.export-ok {
+  width: calc(100% - 28px);
+  margin: 4px 14px 16px;
+  padding: 13px;
+  border: none;
+  border-radius: 2px;
+  background: var(--green);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.export-ok:hover {
+  background: #000000;
+}
+
+/* 0.9.1: per-layer lock */
+.lp-row.locked-row {
+  background: rgba(255, 255, 255, .02);
+  border-style: dashed;
+}
+.lp-row.locked-row .lp-handle {
+  opacity: .3;
+  cursor: not-allowed;
+}
+.lp-badges .badge-lock {
+  color: var(--soft);
+}
+.foot-toggle:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   0.11.0 design system
+   Three brand colours only: green (--green), black, white.
+   Flat surfaces, square corners, one 4 px spacing rhythm.
+   ============================================================ */
+
+/* ---- icons ---- */
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.ic-lg { width: 28px; height: 28px; }
+
+/* ---- type ---- */
+body { font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; letter-spacing: -0.01em; font-weight: 650; color: var(--text); }
+h1 { font-size: 18px; }
+h2 { font-size: 13px; }
+h3 { font-size: 15px; }
+.panel-header h2,
+.layer-panel-head h2,
+.export-section-label {
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+/* ---- controls ---- */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+button:hover { background: rgba(255, 255, 255, .06); border-color: var(--line-strong); color: var(--text); }
+button:active { transform: none; background: rgba(255, 255, 255, .10); }
+button:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+button.primary { background: var(--green); border-color: var(--green); color: var(--black); font-weight: 600; }
+button.primary:hover { background: var(--green-hover); border-color: var(--green-hover); color: var(--black); }
+button.active, .tool.active { background: var(--green); border-color: var(--green); color: var(--black); font-weight: 600; }
+button.active .ic, .tool.active .ic { stroke: var(--black); }
+button:disabled { opacity: .35; }
+
+input, select, textarea {
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, .35);
+  min-height: 32px;
+  padding: 0 var(--s2);
+}
+textarea { padding: var(--s2); }
+input:focus, select:focus, textarea:focus { border-color: var(--green); }
+input[type="range"] { accent-color: var(--green); min-height: 0; }
+input[type="checkbox"] { accent-color: var(--green); width: auto; min-height: 0; }
+input[type="color"] { padding: 2px; }
+
+/* ---- square, non-pill icon buttons on one size grid ---- */
+.dock-button, .lp-icon, .rail-btn, .foot-toggle, .lp-step,
+.frame-ctrl, .modal-close, .layer-panel-close, .export-close, .lang-toggle {
+  border-radius: var(--r);
+}
+.dock-button { min-width: 40px; height: 40px; padding: 0 var(--s3); }
+.dock-button.wide { padding: 0 var(--s4); }
+.lp-icon, .rail-btn, .foot-toggle { width: 32px; height: 32px; min-height: 32px; padding: 0; }
+.lp-step { width: 26px; height: 26px; min-height: 26px; padding: 0; }
+.lp-step .ic { width: 14px; height: 14px; }
+.frame-ctrl { width: 30px; height: 30px; min-height: 30px; padding: 0; }
+.modal-close, .layer-panel-close, .export-close { width: 30px; height: 30px; min-height: 30px; padding: 0; }
+.foot-toggle.active { background: var(--green); border-color: var(--green); color: var(--black); }
+.foot-toggle.active .ic { stroke: var(--black); }
+.danger-icon:hover, .danger-action:hover { border-color: var(--white); color: var(--white); }
+
+/* ---- consistent spacing ---- */
+.home-topbar { padding: 0 var(--s5); gap: var(--s4); }
+.home-content { padding: var(--s5); }
+.project-grid { gap: var(--s4); }
+.home-dock { gap: var(--s3); }
+.dock-cluster { gap: var(--s2); }
+.topbar { padding: 0 var(--s4); gap: var(--s4); }
+.toolbar-group { gap: var(--s2); }
+.leftbar, .rightbar { padding: var(--s4); gap: var(--s3); }
+.panel { padding: var(--s4); gap: var(--s3); border-radius: var(--r-lg); }
+.panel-header { margin-bottom: var(--s1); }
+.control-label { gap: var(--s2); }
+.layer-panel-head { padding: var(--s3) var(--s4); }
+.layer-panel-foot { padding: var(--s3) var(--s4); gap: var(--s2); }
+.layer-left-actions { gap: var(--s2); }
+.layer-panel-rail { gap: var(--s2); }
+.export-head { padding: var(--s4) var(--s4) var(--s3); }
+.export-scroll { padding: 0 var(--s4); }
+.export-row { padding: var(--s3) var(--s4); }
+.export-group { border-radius: var(--r-lg); background: rgba(255, 255, 255, .03); }
+.export-ok {
+  width: calc(100% - var(--s6));
+  margin: var(--s2) var(--s4) var(--s4);
+  padding: 0;
+  min-height: 42px;
+  border-radius: var(--r);
+  background: var(--green);
+  color: var(--black);
+  font-weight: 600;
+  font-size: 14px;
+}
+.export-ok:hover { background: var(--green-hover); }
+
+/* ---- flat surfaces, no glow ---- */
+.home-view, .app-shell { background: var(--bg); }
+.home-topbar, .topbar, .home-dock, .leftbar, .rightbar, .frame-bar {
+  background: var(--surface);
+  border-color: var(--line);
+  backdrop-filter: none;
+}
+.panel, .home-panel, .layer-panel, .modal-card, .input-modal-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+  backdrop-filter: none;
+}
+.project-card { border-radius: var(--r-lg); background: var(--surface-2); }
+.project-card.selected, .project-card:hover { border-color: var(--green); }
+.layer-fab {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+.layer-fab:hover { border-color: var(--green); }
+.layer-fab-count {
+  border-radius: var(--r-sm);
+  background: var(--green);
+  color: var(--black);
+  font-weight: 650;
+}
+.format-switch { border-radius: var(--r); border-color: var(--line-strong); }
+.format-switch button { border-radius: 0; min-height: 30px; background: transparent; }
+.format-switch button.active { background: var(--green); color: var(--black); }
+
+/* ---- the toggle switches keep their shape, as a switch must read as a switch ---- */
+.switch { border-radius: var(--r); width: 44px; height: 24px; background: rgba(255, 255, 255, .16); }
+.switch i { border-radius: var(--r-sm); width: 18px; height: 18px; background: var(--white); }
+.switch.on { background: var(--green); }
+.switch.on i { transform: translateX(20px); background: var(--black); }
+
+/* ---- status + logos ---- */
+#statusBar {
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border-color: var(--line);
+  backdrop-filter: none;
+  color: var(--soft);
+}
+img.home-logo, img.logo-mark { border-radius: var(--r); }
+.lang-toggle { min-width: 40px; font-weight: 600; }
+.ic-wrap { display: contents; }
+
+/* icon-bearing controls that used to rely on glyph font sizing */
+.empty-icon { color: var(--green); border-color: var(--line-strong); }
+.size-toggle .ic { width: 14px; height: 14px; stroke: var(--green); }
+.layer-fab-glyph { width: 20px; height: 20px; }
+.lp-eye { display: grid; place-items: center; }
+.lp-eye .ic { width: 16px; height: 16px; }
+.lp-eye.on { color: var(--green); }
+.lp-handle { display: grid; place-items: center; min-height: 0; padding: 0 var(--s1); }
+.lp-badges span { display: inline-grid; place-items: center; }
+.lp-badges .ic { width: 13px; height: 13px; }
+.rail-btn .ic, .lp-icon .ic, .foot-toggle .ic { width: 17px; height: 17px; }
+.frame-ctrl .ic { width: 15px; height: 15px; }
+.dock-button .ic { width: 19px; height: 19px; }
+
+/* ---- fixes from the 0.11.0 screenshot review ---- */
+
+/* The top bar was a 120px / 1fr / 120px grid. Hiding the Back button removes it
+   from the grid, so the title fell into the 120px column and wrapped to two
+   lines. Flex keeps the title on one line whether Back is present or not. */
+.home-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+.home-title { justify-self: auto; flex: 1; min-width: 0; }
+.home-title h1,
+.home-title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-title h1 { font-size: 17px; line-height: 1.2; }
+.home-title p { font-size: 12px; margin-top: 2px; }
+.home-back, .choose-btn { justify-self: auto; flex: none; }
+
+/* Numbers sat in green everywhere, which spread the accent across read-only
+   text. Green is now reserved for active and interactive state. */
+.control-label span { color: var(--soft); }
+.control-label { margin: 0; }
+.leftbar .control-label,
+.rightbar .control-label { display: grid; gap: var(--s1); }
+
+/* The dock sat in a blurred, shadowed capsule on top of the dock bar. */
+.dock-cluster {
+  padding: var(--s2);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.home-dock { border-top: 1px solid var(--line); }
+.dock-button { font-size: 13px; font-weight: 500; }
+.dock-button.wide { min-width: 108px; font-weight: 600; }
+
+/* Keep the app icon readable on the dark bar without a coloured plate. */
+img.home-logo, img.logo-mark { background: transparent; }
+
+/* ---------------------------------------------------------------
+   Fix from the 0.12.0 screenshot review: the layer rail's scrollbar
+   sat on top of the icons.
+
+   The rail was 44px wide (32px button + 6px padding each side) with
+   overflow-y:auto, so Chromium's 15px classic scrollbar overlapped the
+   buttons, and the remaining 29px content box was narrower than a 32px
+   button, which produced a second, horizontal scrollbar.
+
+   The rail now reserves a dedicated 8px gutter for a thin scrollbar and
+   is wide enough that the buttons keep their full size.
+   --------------------------------------------------------------- */
+.layer-panel-rail {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  /* 56 - 6 left - 8 right - 8 scrollbar gutter = 34px, clearing the 32px button. */
+  width: 56px;
+  padding: var(--s3) var(--s2) var(--s3) 6px;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.tool-list.hidden { display: none; }
+.layer-panel-rail .rail-btn { flex: 0 0 auto; }
+.layer-panel-rail::-webkit-scrollbar { width: 8px; }
+.layer-panel-rail::-webkit-scrollbar-track { background: transparent; }
+.layer-panel-rail::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--r);
+  background: var(--line-strong);
+  background-clip: content-box;
+}
+.layer-panel-rail:hover::-webkit-scrollbar-thumb { background: var(--green); background-clip: content-box; }
+.layer-panel-rail::-webkit-scrollbar-thumb:hover { background: var(--green-hover); background-clip: content-box; }
+
+/* ---------------------------------------------------------------
+   0.15.0: background scope picker. Only shown for animation
+   projects with more than one frame.
+   --------------------------------------------------------------- */
+.background-scope {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.scope-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+.scope-switch { display: flex; gap: var(--s1); flex-wrap: wrap; }
+.scope-switch button {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-3);
+  color: var(--soft);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scope-switch button:hover { border-color: var(--line-strong); color: var(--text); }
+.scope-switch button.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--black);
+  font-weight: 600;
+}
+.scope-range { display: flex; align-items: flex-end; gap: var(--s2); flex-wrap: wrap; }
+.scope-range label {
+  display: grid;
+  gap: var(--s1);
+  font-size: 12px;
+  color: var(--soft);
+}
+.scope-range input {
+  width: 84px;
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.scope-range input:focus { outline: none; border-color: var(--green); }
+.scope-range .hint { flex: 1 1 100%; }
+.scope-summary { font-size: 12px; color: var(--green); }
+
+
+/* ---------------------------------------------------------------
+   0.16.0: brush cursor.
+
+   A pure white ring disappears on white artwork, which is most of the
+   time. This overlay is drawn in white and composited with
+   mix-blend-mode: difference, so it inverts whatever is underneath:
+   black on white paper, white on black, and the complementary colour
+   over anything else. It can never match its background.
+
+   It is a separate canvas so hovering only repaints the ring, never
+   the whole document composite.
+   --------------------------------------------------------------- */
+#cursorOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  z-index: 2;
+}
+/* The ring replaces the system cursor while painting, so there is no
+   second arrow floating next to it. */
+#viewport.brush-cursor { cursor: none; }
+
+/* ---------------------------------------------------------------
+   0.18.0: compact left bar.
+
+   Six controls only - Swap, Tool, Brush, Color, Opacity, Size.
+   Every other tool lives in the collapsible list under Tool.
+   --------------------------------------------------------------- */
+.leftbar { gap: var(--s2); position: relative; overflow-y: auto; overflow-x: hidden; }
+
+/* The flyout panels sit outside the left bar on purpose: .leftbar scrolls,
+   and a scroll container clips on both axes, so a panel anchored inside it
+   would be cut off at the bar's edge instead of opening over the canvas.
+
+   This wrapper is absolutely positioned, which also keeps it out of the
+   .workspace grid - a fourth grid child would otherwise be dropped into a
+   second row and wreck the three-column layout. It covers the workspace but
+   ignores the pointer, so only the panels themselves are clickable. The left
+   bar is 176px wide at one breakpoint and 142px at another, so the panels are
+   placed from the real position of their button rather than a fixed offset. */
+.flyouts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+.flyouts .tool-list { pointer-events: auto; }
+.side-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.side-btn:hover { border-color: var(--line-strong); }
+.side-btn.open { border-color: var(--green); }
+.side-btn .ic { flex: 0 0 auto; }
+.side-btn-value {
+  display: grid;
+  gap: 2px;
+  align-items: start;
+  padding: var(--s2) var(--s3);
+  min-height: 52px;
+}
+.side-btn-top { display: flex; align-items: center; gap: var(--s2); }
+.side-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-field { display: grid; gap: var(--s1); font-size: 12px; color: var(--soft); }
+.side-field input[type="range"] { width: 100%; }
+.side-readout { font-size: 11px; color: var(--muted); }
+
+.tool-list {
+  position: absolute;
+  display: grid;
+  gap: 2px;
+  width: 232px;
+  max-height: min(420px, calc(100vh - 160px));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.tool-list::-webkit-scrollbar { width: 8px; }
+.tool-list::-webkit-scrollbar-track { background: transparent; }
+.tool-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--r);
+  background: var(--line-strong);
+  background-clip: content-box;
+}
+.tool-list-head {
+  margin-top: var(--s2);
+  padding: 0 var(--s1);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+.tool-list-head:first-child { margin-top: 0; }
+.tool-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--s2);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--soft);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.tool-option:hover { background: var(--surface-3); color: var(--text); }
+.tool-option.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--black);
+  font-weight: 600;
+}
+.tool-option.active .ic { stroke: var(--black); }
+.tool-option-name { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-option.planned { color: var(--muted); }
+.tool-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------
+   0.22.0: Size and Opacity moved out of the left bar into a floating
+   bar at the bottom of the canvas, in the style of the reference:
+   numeric readout, a stepper at each end, and a checkerboard track
+   behind the opacity slider so it shows the transparency it sets.
+   --------------------------------------------------------------- */
+.slider-bar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  width: min(520px, calc(100% - 48px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(9, 12, 18, .82);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+}
+.slider-row {
+  display: grid;
+  grid-template-columns: 46px 28px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+}
+.slider-value {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+  text-align: right;
+  white-space: nowrap;
+}
+.slider-step {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.slider-step .ic { width: 15px; height: 15px; }
+.slider-step:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.slider-step:active { background: var(--green); color: var(--black); border-color: var(--green); }
+.slider-step:active .ic { stroke: var(--black); }
+
+.slider-row input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.slider-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--white);
+  cursor: pointer;
+}
+.slider-row input[type="range"]:active::-webkit-slider-thumb { background: var(--green); }
+
+/* The opacity track is drawn over a checkerboard, then shaded from
+   transparent to solid, so the control looks like what it controls. */
+.slider-row input.opacity-range::-webkit-slider-runnable-track {
+  background-color: #fff;
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1)),
+    linear-gradient(45deg, #999 25%, transparent 25%, transparent 75%, #999 75%),
+    linear-gradient(45deg, #999 25%, #ccc 25%, #ccc 75%, #999 75%);
+  background-size: 100% 100%, 8px 8px, 8px 8px;
+  background-position: 0 0, 0 0, 4px 4px;
+}
+
+/* Keep the status bar clear of the new slider bar. */
+.canvas-area #statusBar { bottom: 92px; }
+
+/* ---------------------------------------------------------------
+   0.23.0: Resize is a floating, non-modal panel. No backdrop, no
+   dimming: the canvas stays interactive so the new size can be
+   judged against the artwork while panning and zooming.
+   --------------------------------------------------------------- */
+.resize-panel {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 45;
+  width: 268px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #0d1016;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+}
+.resize-panel.hidden { display: none; }
+.resize-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 10px 10px 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: grab;
+  touch-action: none;
+}
+.resize-head:active { cursor: grabbing; }
+.resize-head span { flex: 1 1 auto; }
+.resize-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--soft);
+  cursor: pointer;
+}
+.resize-close:hover { border-color: var(--line); color: var(--text); }
+.resize-close .ic { width: 14px; height: 14px; }
+.resize-body { padding: 12px; display: grid; gap: 10px; }
+.resize-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+}
+.resize-field { display: grid; gap: 4px; font-size: 11px; color: var(--muted); min-width: 0; }
+.resize-field input { width: 100%; min-width: 0; }
+.resize-link {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--soft);
+  cursor: pointer;
+}
+.resize-link.active { background: var(--green); border-color: var(--green); color: var(--black); }
+.resize-link.active .ic { stroke: var(--black); }
+.resize-readout {
+  font-size: 11px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  min-height: 15px;
+}
+.resize-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 0.24.0: Transform panel - same floating, non-modal treatment as Resize,
+   so the canvas stays visible and interactive while transforming. */
+.transform-panel { width: 290px; }
+.tr-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tr-toggle {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+.tr-toggle:hover { border-color: var(--line-strong); color: var(--text); }
+.tr-toggle.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--black);
+  font-weight: 600;
+}
+.resize-close:disabled { opacity: .35; cursor: default; }
+
+
+/* ---------------------------------------------------------------
+   0.24.2: bottom dock. Before this, .slider-bar and .frame-bar were
+   both absolutely positioned at the bottom centre of .canvas-area,
+   so in an animation project the slider bar sat on top of the frame
+   strip, and its z-index of 30 also put it over the layer panel.
+   They now stack in one flex column and everything else that lives
+   near the bottom is offset by the measured dock height.
+   --------------------------------------------------------------- */
+.bottom-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 30;
+  pointer-events: none;
+}
+.bottom-dock > * { pointer-events: auto; }
+
+/* In the dock, flow layout decides where these sit. */
+.bottom-dock .slider-bar,
+.bottom-dock .frame-bar {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  transform: none;
+}
+.bottom-dock .frame-bar { width: max-content; }
+
+/* --dock-h is published by updateDockHeight() in renderer.js. */
+#statusBar {
+  bottom: calc(var(--dock-h, 88px) + 24px);
+}
+.layer-fab,
+.layer-panel {
+  bottom: calc(var(--dock-h, 88px) + 24px);
+}
+.layer-panel {
+  max-height: calc(100% - var(--dock-h, 88px) - 48px);
+}
+</style>
+<style>
+  body { margin: 0; padding: 24px; background: #0a0a0b; color: #e9edf3;
+         font-family: system-ui, sans-serif; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p.note { color: #8c93a1; font-size: 13px; max-width: 70ch; margin: 0 0 20px; }
+  .shots { display: grid; gap: 24px; }
+  .shot { margin: 0; }
+  figcaption { font-size: 12px; color: #8c93a1; margin-bottom: 6px; }
+  .canvas-area.mock { position: relative; height: 560px; border: 1px solid #262a33;
+                      border-radius: 6px; overflow: hidden; }
+  .mock-paper { position: absolute; left: 50%; top: 24px; transform: translateX(-50%);
+                width: 300px; height: 420px; background: #fff; }
+  .frame-chip { width: 54px; height: 42px; border: 1px solid #2c313b; border-radius: 4px;
+                background: #15181f; color: #8c93a1; font-size: 11px; }
+  .frame-chip.active { border-color: #26c281; color: #26c281; }
+</style>
+</head><body>
+<svg class="icon-sprite" aria-hidden="true" focusable="false"><defs>
+    <symbol id="ic-undo" viewBox="0 0 24 24"><path d="M9 7.5L4.5 12 9 16.5"/><path d="M4.5 12h9.5a5 5 0 010 10h-3"/></symbol>
+    <symbol id="ic-redo" viewBox="0 0 24 24"><path d="M15 7.5l4.5 4.5-4.5 4.5"/><path d="M19.5 12H10a5 5 0 000 10h3"/></symbol>
+    <symbol id="ic-t-liquify" viewBox="0 0 24 24"><path d="M4 15.5c2.2-3.4 4.4-5.1 6.6-5.1 2.2 0 4.4 1.7 6.6 1.7 1.5 0 2.4-.6 3.3-1.6"/><path d="M4 19c2.2-3.4 4.4-5.1 6.6-5.1 2.2 0 4.4 1.7 6.6 1.7 1.5 0 2.4-.6 3.3-1.6"/><path d="M12 3.5c-1.6 2-2.4 3.4-2.4 4.4a2.4 2.4 0 104.8 0c0-1-.8-2.4-2.4-4.4z"/></symbol>
+    <symbol id="ic-t-lassofill" viewBox="0 0 24 24"><path d="M12 3.6c4.3 0 7.8 2.3 7.8 5.1S16.3 13.8 12 13.8 4.2 11.5 4.2 8.7 7.7 3.6 12 3.6z"/><path d="M8.2 13.1c.2 1.8.8 2.6.8 3.7 0 .7-.5 1.2-1.2 1.3"/><circle cx="6.8" cy="18.8" r="1.2"/><path d="M8.4 7.6h7.2v2.2H8.4z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-t-lassoerase" viewBox="0 0 24 24"><path d="M12 3.6c4.3 0 7.8 2.3 7.8 5.1S16.3 13.8 12 13.8 4.2 11.5 4.2 8.7 7.7 3.6 12 3.6z"/><path d="M8.2 13.1c.2 1.8.8 2.6.8 3.7 0 .7-.5 1.2-1.2 1.3"/><circle cx="6.8" cy="18.8" r="1.2"/><path d="M9.4 6.4l5.2 4.6M14.6 6.4l-5.2 4.6"/></symbol>
+    <symbol id="ic-t-copypen" viewBox="0 0 24 24"><rect x="3.4" y="3.4" width="9" height="9" stroke-dasharray="2 2"/><path d="M16.8 10.4l3.4 3.4-6.6 6.6H10v-3.6z"/><path d="M15 12.2l3.4 3.4"/></symbol>
+    <symbol id="ic-t-gradlinear" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15"/><path d="M6 17.5h12" stroke-width="3" opacity=".9"/><path d="M6 14h12" stroke-width="3" opacity=".55"/><path d="M6 10.5h12" stroke-width="3" opacity=".25"/></symbol>
+    <symbol id="ic-t-gradradial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5" opacity=".6"/><circle cx="12" cy="12" r="2.5" opacity=".3"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-t-edge" viewBox="0 0 24 24"><path d="M4 18c3.5-9 12.5-9 16 0" stroke-width="4.5" opacity=".35"/><path d="M4 18c3.5-9 12.5-9 16 0" stroke-width="1.6"/></symbol>
+    <symbol id="ic-t-brush" viewBox="0 0 24 24"><path d="M17.3 3.4l3.3 3.3-8.2 8.2-3.3-3.3z"/><path d="M9.1 11.6l3.3 3.3-1.7 1.7a2.3 2.3 0 11-3.3-3.3z"/><path d="M7.6 17.6c-1.3 1.5-3 1.9-4.6 1.9 1.1-.9 1.5-2 1.6-3.3"/></symbol>
+    <symbol id="ic-t-eraser" viewBox="0 0 24 24"><path d="M4.3 14.6l8.3-8.3a1.6 1.6 0 012.3 0l4.8 4.8a1.6 1.6 0 010 2.3l-5.2 5.2H6.6l-2.3-2.3a1.4 1.4 0 010-1.7z"/><path d="M9.2 9.7l6 6"/><path d="M3.5 20.5h17"/></symbol>
+    <symbol id="ic-t-bucket" viewBox="0 0 24 24"><path d="M9.6 4.2l8.3 8.3-6.6 6.6a1.8 1.8 0 01-2.5 0l-5.8-5.8a1.8 1.8 0 010-2.5z"/><path d="M6.8 7l-2.4-2.4"/><path d="M21 15.6c0 1.1-.9 2-2 2s-2-.9-2-2 2-3.6 2-3.6 2 2.5 2 3.6z"/></symbol>
+    <symbol id="ic-t-eyedropper" viewBox="0 0 24 24"><path d="M17.2 3.1a2.5 2.5 0 013.6 3.6l-2 2-3.6-3.6z"/><path d="M15.2 5.1l3.6 3.6-8.4 8.4-3.6.9.9-3.6z"/><path d="M4.5 20.5h5"/></symbol>
+    <symbol id="ic-t-text" viewBox="0 0 24 24"><path d="M5 6.5V4.5h14v2"/><path d="M12 4.5v15"/><path d="M8.5 19.5h7"/></symbol>
+    <symbol id="ic-t-heal" viewBox="0 0 24 24"><rect x="2.6" y="9" width="18.8" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9.2 9.2l5.6 5.6"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="ic-t-clone" viewBox="0 0 24 24"><path d="M6 20.5h12"/><path d="M7.5 17.5h9v-1.4c0-1.1-.8-2-1.8-2.2l-1.4-.3v-2.8h-3.6v2.8l-1.4.3c-1 .2-1.8 1.1-1.8 2.2z"/><path d="M9.6 10.8V6.6a2.4 2.4 0 014.8 0v4.2"/></symbol>
+    <symbol id="ic-t-rect" viewBox="0 0 24 24"><rect x="5.5" y="7.5" width="13" height="9"/><rect x="2.8" y="4.8" width="3.4" height="3.4"/><rect x="17.8" y="15.8" width="3.4" height="3.4"/></symbol>
+    <symbol id="ic-t-ellipse" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/><rect x="3.5" y="5.5" width="17" height="13" stroke-dasharray="2 2"/></symbol>
+    <symbol id="ic-t-crop" viewBox="0 0 24 24"><path d="M7 2.5v14.5h14.5"/><path d="M2.5 7H17v14.5"/></symbol>
+    <symbol id="ic-t-canvas" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15"/><path d="M14.5 9.5h5v5"/><path d="M19.5 9.5L13 16"/></symbol>
+    <symbol id="ic-t-transform" viewBox="0 0 24 24"><rect x="5.8" y="5.8" width="12.4" height="12.4" stroke-dasharray="2.5 2.5"/><rect x="3.6" y="3.6" width="3.6" height="3.6"/><rect x="16.8" y="16.8" width="3.6" height="3.6"/><path d="M9.8 14.2l4.6-4.6"/><path d="M14.4 12.8V9.6h-3.2"/></symbol>
+    <symbol id="ic-t-magic" viewBox="0 0 24 24"><path d="M3.5 20.5L14.5 9.5"/><path d="M13 8l3 3"/><path d="M18.6 2.4l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/><path d="M6.2 3.4l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></symbol>
+    <symbol id="ic-t-lasso" viewBox="0 0 24 24"><path d="M12 4c4.7 0 8.5 2.5 8.5 5.6S16.7 15.2 12 15.2 3.5 12.7 3.5 9.6 7.3 4 12 4z"/><path d="M7.8 14.4c.2 2 .9 2.9.9 4.1 0 .8-.6 1.3-1.3 1.4"/><circle cx="6.3" cy="20.2" r="1.3"/></symbol>
+    <symbol id="ic-t-filter" viewBox="0 0 24 24"><path d="M3.5 4.5h17l-6.6 7.7v7.3l-3.8 1.9v-9.2z"/></symbol>
+    <symbol id="ic-t-stainer" viewBox="0 0 24 24"><path d="M12 3.2s6.2 6.5 6.2 10.3a6.2 6.2 0 11-12.4 0C5.8 9.7 12 3.2 12 3.2z"/><path d="M12 17.8a4.3 4.3 0 004.3-4.3"/></symbol>
+    <symbol id="ic-t-blur" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.2" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="1.8"/></symbol>
+    <symbol id="ic-t-special" viewBox="0 0 24 24"><path d="M15.2 6.6l2.2 2.2-7.6 7.6-2.2-2.2z"/><path d="M7.6 14.2l2.2 2.2-1.1 1.1a1.6 1.6 0 11-2.2-2.2z"/><path d="M18.9 2.6l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/><path d="M4.8 5.2l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4L2.9 7l1.4-.5z"/></symbol>
+    <symbol id="ic-t-vector" viewBox="0 0 24 24"><path d="M5 17.5c6.5 0 8-11 14-11"/><rect x="2.8" y="15.3" width="4.4" height="4.4"/><rect x="17.3" y="4.3" width="4.4" height="4.4"/></symbol>
+    <symbol id="ic-t-comic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M3.5 10.5h7v-7"/><path d="M10.5 10.5v10"/><path d="M10.5 15.5h10"/></symbol>
+    <symbol id="ic-t-list" viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h9"/></symbol>
+    <symbol id="ic-t-swap" viewBox="0 0 24 24"><path d="M4 8.5h13"/><path d="M14 5.5l3 3-3 3"/><path d="M20 15.5H7"/><path d="M10 12.5l-3 3 3 3"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="ic-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+    <symbol id="ic-more-h" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+    <symbol id="ic-more-v" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></symbol>
+    <symbol id="ic-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></symbol>
+    <symbol id="ic-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+    <symbol id="ic-layers" viewBox="0 0 24 24"><path d="M12 3.5L3.5 8 12 12.5 20.5 8z"/><path d="M3.5 12.5L12 17l8.5-4.5"/></symbol>
+    <symbol id="ic-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9L17.5 7"/><path d="M10.5 10.5v6M13.5 10.5v6"/></symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11"/><path d="M15.5 5.5h-11v11"/></symbol>
+    <symbol id="ic-flip-h" viewBox="0 0 24 24"><path d="M12 3.5v17"/><path d="M9 7.5L4.5 12 9 16.5z"/><path d="M15 7.5L19.5 12 15 16.5z"/></symbol>
+    <symbol id="ic-merge-down" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M4.5 19.5h15"/></symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3.5v11"/><path d="M8 10.5l4 4 4-4"/><path d="M4.5 19.5h15"/></symbol>
+    <symbol id="ic-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l5-5 4 4 2.5-2.5 4.5 4.5"/></symbol>
+    <symbol id="ic-adjust" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-invert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 4a8 8 0 000 16" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-transform" viewBox="0 0 24 24"><path d="M12 3.5v17M3.5 12h17"/><path d="M12 3.5l-2.5 2.5M12 3.5l2.5 2.5M12 20.5l-2.5-2.5M12 20.5l2.5-2.5M3.5 12l2.5-2.5M3.5 12l2.5 2.5M20.5 12l-2.5-2.5M20.5 12l-2.5 2.5"/></symbol>
+    <symbol id="ic-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M12 3.5v17M3.5 12h17"/></symbol>
+    <symbol id="ic-clip" viewBox="0 0 24 24"><path d="M19 5.5v7a4 4 0 01-4 4H6"/><path d="M9 13.5l-3 3 3 3"/></symbol>
+    <symbol id="ic-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></symbol>
+    <symbol id="ic-alpha" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M3.5 12h17M12 3.5v17" stroke-dasharray="2 2"/><path d="M12 12h8.5v8.5H12z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="ic-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M9.5 6.5A9.6 9.6 0 0112 6c6 0 9.5 6 9.5 6a16 16 0 01-3.3 3.8"/><path d="M6.3 8.2A16 16 0 002.5 12S6 18 12 18a9.4 9.4 0 003.2-.55"/></symbol>
+    <symbol id="ic-grip" viewBox="0 0 24 24"><path d="M8 7h8M8 12h8M8 17h8"/></symbol>
+    <symbol id="ic-mask" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15"/><path d="M12 4.5v15" /><path d="M3.5 4.5H12v15H3.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-chevron-d" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id="ic-chevron-u" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></symbol>
+    <symbol id="ic-chevron-l" viewBox="0 0 24 24"><path d="M14.5 5.5l-6 6.5 6 6.5"/></symbol>
+    <symbol id="ic-fx" viewBox="0 0 24 24"><path d="M12 3.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5L4.5 11l5.5-2z"/><path d="M18.5 16.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+    <symbol id="ic-share" viewBox="0 0 24 24"><circle cx="17.5" cy="6" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="M8.7 10.8l6.6-3.6M8.7 13.2l6.6 3.6"/></symbol>
+    <symbol id="ic-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2.5h9v10.5h-17z"/></symbol>
+    <symbol id="ic-back" viewBox="0 0 24 24"><path d="M19.5 12h-15"/><path d="M10.5 6l-6 6 6 6"/></symbol>
+  </defs></svg>
+<h1>Bottom dock geometry</h1>
+<p class="note">Real styles.css, real markup from index.html. The slider bar and the
+frame bar are stacked in one flex column, so they cannot overlap; the status bar,
+the layer FAB and the layer panel are offset by the measured dock height. Check
+that nothing covers the frame thumbnails and that the layer panel clears the
+sliders.</p>
+<div class="shots">
+
+  <figure class="shot">
+    <figcaption>Animation project - slider bar, frame bar, layer panel open</figcaption>
+    <section class="canvas-area mock">
+      <div class="mock-paper"></div>
+      <div id="statusBar">brush - 1071, 972</div>
+      <div class="bottom-dock" id="bottomDock">
+        <div class="slider-bar" id="sliderBar">
+          <div class="slider-row">
+            <span class="slider-value" id="brushSizeText">24</span>
+            <button type="button" class="slider-step" data-step="brushSize:-1" title="Smaller" data-i18n-title="sizeDown"><svg class="ic" aria-hidden="true"><use href="#ic-minus"/></svg></button>
+            <input id="brushSize" type="range" min="1" max="160" value="24" aria-label="Size">
+            <button type="button" class="slider-step" data-step="brushSize:1" title="Larger" data-i18n-title="sizeUp"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+          </div>
+          <div class="slider-row">
+            <span class="slider-value" id="brushOpacityText">100%</span>
+            <button type="button" class="slider-step" data-step="brushOpacity:-1" title="Less opaque" data-i18n-title="opacityDown"><svg class="ic" aria-hidden="true"><use href="#ic-minus"/></svg></button>
+            <input id="brushOpacity" type="range" min="1" max="100" value="100" class="opacity-range" aria-label="Opacity">
+            <button type="button" class="slider-step" data-step="brushOpacity:1" title="More opaque" data-i18n-title="opacityUp"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+          </div>
+        </div>
+        <div id="frameBar" class="frame-bar">
+          <div class="frame-bar-left">
+            <button id="framePlayBtn" class="frame-ctrl" title="Play the frame sequence"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></button>
+            <label class="frame-fps" title="Frames per second: type any value from 0.001 upward">
+              <input id="frameFpsInput" type="number" min="0.001" step="0.001" value="24">
+              <span>fps</span>
+            </label>
+            <label class="frame-onion" title="Show the previous frame as a faded ghost">
+              <input id="onionToggle" type="checkbox" checked>
+              <span>Onion</span>
+            </label>
+          </div>
+          <div id="frameStrip" class="frame-strip">
+  <button type="button" class="frame-chip active">
+    <span class="frame-chip-index">1</span>
+  </button>
+  <button type="button" class="frame-chip">
+    <span class="frame-chip-index">2</span>
+  </button>
+  <button type="button" class="frame-chip">
+    <span class="frame-chip-index">3</span>
+  </button></div>
+          <div class="frame-bar-right">
+            <button id="addFrameBtn" class="frame-add" title="Add a new frame"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span data-i18n="addFrameBtn">Frame</span></button>
+          </div>
+        </div>
+        </div>
+      <section id="layerPanel" class="layer-panel" aria-label="Layers">
+          <header class="layer-panel-head">
+            <h2 data-i18n="layers">Layers</h2>
+            <button id="layerPanelClose" class="layer-panel-close" title="Close"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
+          </header>
+
+          <div class="layer-panel-body">
+            <div class="layer-panel-left">
+              <div class="layer-canvas-preview"><img id="layerPanelPreview" alt=""></div>
+              <div class="layer-left-actions">
+                <button id="addLayerBtn" class="lp-icon" title="Add layer" data-i18n-title="addLayer"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+                <button id="lpFlipLayer" class="lp-icon" title="Flip layer horizontally" data-i18n-title="flipLayer"><svg class="ic" aria-hidden="true"><use href="#ic-flip-h"/></svg></button>
+                <button id="duplicateLayerBtn" class="lp-icon" title="Duplicate layer" data-i18n-title="duplicateLayer"><svg class="ic" aria-hidden="true"><use href="#ic-copy"/></svg></button>
+                <button id="lpMergeDown" class="lp-icon" title="Merge down" data-i18n-title="mergeDown"><svg class="ic" aria-hidden="true"><use href="#ic-merge-down"/></svg></button>
+                <button id="lpImportLayer" class="lp-icon" title="Import image as layer" data-i18n-title="importLayer"><svg class="ic" aria-hidden="true"><use href="#ic-image"/></svg></button>
+                <button id="addAdjustBtn" class="lp-icon" title="Add adjustment layer" data-i18n-title="addAdjust"><svg class="ic" aria-hidden="true"><use href="#ic-adjust"/></svg></button>
+                <button id="deleteLayerBtn" class="lp-icon danger-icon" title="Delete layer" data-i18n-title="deleteLayer"><svg class="ic" aria-hidden="true"><use href="#ic-trash"/></svg></button>
+              </div>
+            </div>
+
+            <div class="layer-panel-main">
+              <button type="button" id="lpSelectionRow" class="selection-row">
+                <span class="selection-thumb"></span>
+                <span class="selection-text">
+                  <strong data-i18n="selectionLayer">Selection layer</strong>
+                  <em data-i18n="noSelection">No selection</em>
+                </span>
+              </button>
+
+              <div id="layerList" class="layer-list"></div>
+
+              <div class="background-row">
+                <span data-i18n="backgroundColor">Background</span>
+                <div class="bg-swatches">
+                  <button type="button" class="bg-swatch" data-bg-swatch="color" title="Solid color" data-i18n-title="bgColor"></button>
+                  <button type="button" class="bg-swatch" data-bg-swatch="grid" title="Transparent grid" data-i18n-title="bgGrid"></button>
+                  <button type="button" class="bg-swatch" data-bg-swatch="grid-dark" title="Transparent grid (dark)" data-i18n-title="bgGridDark"></button>
+                  <button type="button" class="bg-swatch bg-swatch-more" data-bg-swatch="more" title="Textures and more" data-i18n-title="bgMore"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="layer-panel-rail">
+              <button type="button" class="rail-btn" data-rail="background" title="Background" data-i18n-title="backgroundColor"><svg class="ic" aria-hidden="true"><use href="#ic-grid"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="invert" title="Invert layer colors" data-i18n-title="invert"><svg class="ic" aria-hidden="true"><use href="#ic-invert"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="transform" title="Transform" data-i18n-title="transform"><svg class="ic" aria-hidden="true"><use href="#ic-transform"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="flip" title="Flip layer horizontally" data-i18n-title="flipLayer"><svg class="ic" aria-hidden="true"><use href="#ic-flip-h"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="merge" title="Merge down" data-i18n-title="mergeDown"><svg class="ic" aria-hidden="true"><use href="#ic-merge-down"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="export" title="Export this layer as PNG" data-i18n-title="exportLayer"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="delete" title="Delete layer" data-i18n-title="deleteLayer"><svg class="ic" aria-hidden="true"><use href="#ic-trash"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="fx" title="Effects (planned)" data-i18n-title="effects"><svg class="ic" aria-hidden="true"><use href="#ic-fx"/></svg></button>
+              <button type="button" class="rail-btn" data-rail="more" title="More" data-i18n-title="more"><svg class="ic" aria-hidden="true"><use href="#ic-more-v"/></svg></button>
+            </div>
+          </div>
+
+          <footer class="layer-panel-foot">
+            <button type="button" id="lpClipping" class="foot-toggle" title="Clipping mask" data-i18n-title="clipping"><svg class="ic" aria-hidden="true"><use href="#ic-clip"/></svg></button>
+            <button type="button" id="lpAlphaLock" class="foot-toggle" title="Alpha lock" data-i18n-title="alphaLock"><svg class="ic" aria-hidden="true"><use href="#ic-alpha"/></svg></button>
+            <button type="button" id="lpLockLayer" class="foot-toggle" title="Lock layer" data-i18n-title="lockLayer"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg></button>
+            <select id="lpBlend" class="foot-blend"></select>
+            <div class="lp-opacity">
+              <span id="lpOpacityText">100%</span>
+              <button type="button" id="lpOpacityMinus" class="lp-step" title="Less opacity"><svg class="ic" aria-hidden="true"><use href="#ic-minus"/></svg></button>
+              <input id="lpOpacity" type="range" min="0" max="100" value="100">
+              <button type="button" id="lpOpacityPlus" class="lp-step" title="More opacity"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+            </div>
+          </footer>
+        </section>
+    </section>
+  </figure>
+
+  <figure class="shot">
+    <figcaption>Still project - frame bar hidden, dock shrinks</figcaption>
+    <section class="canvas-area mock no-frame-bar">
+      <div class="mock-paper"></div>
+      <div id="statusBar">brush - 1071, 972</div>
+      <div class="bottom-dock" id="bottomDock">
+        <div class="slider-bar" id="sliderBar">
+          <div class="slider-row">
+            <span class="slider-value" id="brushSizeText">24</span>
+            <button type="button" class="slider-step" data-step="brushSize:-1" title="Smaller" data-i18n-title="sizeDown"><svg class="ic" aria-hidden="true"><use href="#ic-minus"/></svg></button>
+            <input id="brushSize" type="range" min="1" max="160" value="24" aria-label="Size">
+            <button type="button" class="slider-step" data-step="brushSize:1" title="Larger" data-i18n-title="sizeUp"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+          </div>
+          <div class="slider-row">
+            <span class="slider-value" id="brushOpacityText">100%</span>
+            <button type="button" class="slider-step" data-step="brushOpacity:-1" title="Less opaque" data-i18n-title="opacityDown"><svg class="ic" aria-hidden="true"><use href="#ic-minus"/></svg></button>
+            <input id="brushOpacity" type="range" min="1" max="100" value="100" class="opacity-range" aria-label="Opacity">
+            <button type="button" class="slider-step" data-step="brushOpacity:1" title="More opaque" data-i18n-title="opacityUp"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+          </div>
+        </div>
+        <div id="frameBar" class="frame-bar hidden">
+          <div class="frame-bar-left">
+            <button id="framePlayBtn" class="frame-ctrl" title="Play the frame sequence"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></button>
+            <label class="frame-fps" title="Frames per second: type any value from 0.001 upward">
+              <input id="frameFpsInput" type="number" min="0.001" step="0.001" value="24">
+              <span>fps</span>
+            </label>
+            <label class="frame-onion" title="Show the previous frame as a faded ghost">
+              <input id="onionToggle" type="checkbox" checked>
+              <span>Onion</span>
+            </label>
+          </div>
+          <div id="frameStrip" class="frame-strip">
+  <button type="button" class="frame-chip active">
+    <span class="frame-chip-index">1</span>
+  </button>
+  <button type="button" class="frame-chip">
+    <span class="frame-chip-index">2</span>
+  </button>
+  <button type="button" class="frame-chip">
+    <span class="frame-chip-index">3</span>
+  </button></div>
+          <div class="frame-bar-right">
+            <button id="addFrameBtn" class="frame-add" title="Add a new frame"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span data-i18n="addFrameBtn">Frame</span></button>
+          </div>
+        </div>
+        </div>
+      <button id="layerPanelBtn" class="layer-fab" title="Layers" data-i18n-title="layers">
+          <svg class="ic layer-fab-glyph" aria-hidden="true"><use href="#ic-layers"/></svg>
+          <span class="layer-fab-count" id="layerFabCount">1</span>
+        </button>
+    </section>
+  </figure>
+</div>
+<script>
+  // Mirror updateDockHeight() from renderer.js.
+  for (const areaEl of document.querySelectorAll('.canvas-area.mock')) {
+    const dockEl = areaEl.querySelector('.bottom-dock');
+    const apply = () => areaEl.style.setProperty('--dock-h',
+      Math.round(dockEl.getBoundingClientRect().height) + 'px');
+    apply();
+    new ResizeObserver(apply).observe(dockEl);
+  }
+</script>
+</body></html>
